@@ -612,7 +612,8 @@
             '<button class="btn small" data-act="pass-m" data-m="' + esc(m.id) + '">Contraseña</button>' +
             (m.id === S.myId ? '' : L.isYmd(m.left)
               ? '<button class="btn small" data-act="back-m" data-m="' + esc(m.id) + '">Reincorporar</button>'
-              : '<button class="btn small danger" data-act="leave-m" data-m="' + esc(m.id) + '">Dar de baja</button>') + '</span>' +
+              : '<button class="btn small danger" data-act="leave-m" data-m="' + esc(m.id) + '">Dar de baja</button>') +
+            (m.id === S.myId || m.isAdmin ? '' : '<button class="btn small danger" data-act="del-m" data-m="' + esc(m.id) + '">Eliminar</button>') + '</span>' +
           '<small style="grid-column:1/-1;color:var(--muted)">usuario: ' + esc(m.username) + (m.isAdmin ? ' · organizador' : '') + (L.isYmd(m.left) ? ' · de baja desde el ' + esc(m.left) : '') + '</small>' +
         '</div>').join('') + '</div></div>' +
       '<div class="foot"><button class="btn" data-act="close-set">Cerrar</button></div>';
@@ -768,6 +769,18 @@
       b.disabled = true;
       // El último día que cuenta es ayer; su historia queda en el tablero.
       if (await run(sb.from('profiles').update({ left_on: yesterday() }).eq('id', b.dataset.m), 'Dado de baja. Sus días anteriores quedan en el historial.')) await reload(['profiles']); else release(b, 'Dar de baja');
+    }
+    else if (act === 'del-m') {
+      const m = S.members.find(x => x.id === b.dataset.m); if (!m) return;
+      // Dos toques: el primero avisa qué se pierde.
+      if (b.dataset.confirm !== '1') {
+        b.dataset.confirm = '1'; b.textContent = '¿Eliminar para siempre?';
+        toast('Se borran la cuenta de ' + m.name + ', sus marcas y sus multas, también de los meses anteriores. No se puede deshacer. Para guardar su historia usá «Dar de baja».', 8000);
+        return;
+      }
+      b.disabled = true;
+      if (await run(sb.rpc('admin_delete_member', { p_member: m.id }), m.name + ' fue eliminado.')) await reload(Object.keys(loaders));
+      else release(b, 'Eliminar');
     }
     else if (act === 'back-m') {
       b.disabled = true;

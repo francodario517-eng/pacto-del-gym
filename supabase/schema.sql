@@ -224,10 +224,14 @@ begin
   return new;
 end $$;
 
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
+-- Se crea sólo si falta: borrar un trigger de auth.users exige ser su dueño, y el
+-- "create or replace" de la función ya actualiza lo que hace.
+do $tg$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'auth.users'::regclass and tgname = 'on_auth_user_created') then
+    create trigger on_auth_user_created after insert on auth.users
+      for each row execute function public.handle_new_user();
+  end if;
+end $tg$;
 
 -- El usuario (el email interno) no se puede cambiar: si no, alguien podría
 -- quedarse con el nombre de usuario de otro.
@@ -239,10 +243,12 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists on_auth_user_email_change on auth.users;
-create trigger on_auth_user_email_change
-  before update of email on auth.users
-  for each row execute function public.guard_email_change();
+do $tg$ begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'auth.users'::regclass and tgname = 'on_auth_user_email_change') then
+    create trigger on_auth_user_email_change before update of email on auth.users
+      for each row execute function public.guard_email_change();
+  end if;
+end $tg$;
 
 -- ---------- Análisis de las marcas de cada persona ----------
 -- No hace falta la ubicación del gym: cada persona se compara SÓLO con sus propias
@@ -387,6 +393,27 @@ begin
   if not found then raise exception 'No existe ese usuario.'; end if;
 end $$;
 
+-- Admin: eliminar para siempre a alguien que ya no va. Borra la cuenta (auth.users) y,
+-- en cascada, su perfil, marcas, ubicaciones, justificados y multas. No se puede deshacer:
+-- para conservar la historia está "Dar de baja". No borra al que llama ni a otro organizador.
+create or replace function public.admin_delete_member(p_member uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.profiles;
+begin
+  if not public.is_admin() then raise exception 'Sólo el organizador puede eliminar participantes.'; end if;
+  if p_member = auth.uid() then raise exception 'No te podés eliminar a vos mismo.'; end if;
+  select * into p from public.profiles where id = p_member;
+  if not found then raise exception 'No existe ese participante.'; end if;
+  if p.is_admin then raise exception 'No se puede eliminar a otro organizador.'; end if;
+  delete from auth.users where id = p_member;
+  -- Por si la cuenta ya no estaba, que no quede el perfil suelto.
+  delete from public.profiles where id = p_member;
+  -- Libera también una invitación pendiente con ese usuario, si la hubiera.
+  delete from public.invites where username = p.username;
+  return p.username;
+end $$;
+
 -- ---------- Permisos sobre funciones ----------
 revoke all on function public.check_in(double precision, double precision, double precision) from public, anon;
 revoke all on function public.undo_check_in() from public, anon;
@@ -399,6 +426,8 @@ revoke all on function public.checkin_status(date, date) from public, anon;
 grant execute on function public.checkin_status(date, date) to authenticated;
 grant execute on function public.undo_check_in() to authenticated;
 grant execute on function public.admin_set_password(uuid, text) to authenticated;
+revoke all on function public.admin_delete_member(uuid) from public, anon;
+grant execute on function public.admin_delete_member(uuid) to authenticated;
 grant execute on function public.is_admin(), public.is_member(), public.py_today(),
   public.distance_m(double precision, double precision, double precision, double precision) to authenticated;
 
