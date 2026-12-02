@@ -18,6 +18,8 @@ var PactoLogic = (function () {
   const daysIn = ym => { const p = ym.split('-').map(Number); return new Date(p[0], p[1], 0).getDate(); };
   const monthDays = ym => Array.from({ length: daysIn(ym) }, (_, i) => ym + '-' + pad(i + 1));
   const addMonths = (ym, n) => { const p = ym.split('-').map(Number); const d = new Date(p[0], p[1] - 1 + n, 1, 12); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+  // Meses sin multa: se marca y las faltas se ven, pero no se pagan (diciembre 2026, fiestas).
+  const FREE_MONTHS = ['2026-12'];
   // Guaraníes con punto de miles, como se escribe en Paraguay.
   const gs = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' Gs';
 
@@ -31,6 +33,7 @@ var PactoLogic = (function () {
       weekdays: wd.length ? wd : [1, 2, 3, 4, 5],
       holidays: Array.isArray(c.holidays) ? c.holidays.filter(isYmd) : [],
       start: isYmd(c.start) ? c.start : todayStr,
+      freeMonths: Array.isArray(c.freeMonths) ? c.freeMonths.filter(m => typeof m === 'string' && /^d{4}-d{2}$/.test(m)) : FREE_MONTHS,
       title: typeof c.title === 'string' && c.title.trim() ? c.title.trim().slice(0, 60) : 'Pacto del Gym'
     };
   }
@@ -68,12 +71,14 @@ var PactoLogic = (function () {
       x.d >= start && !(isYmd(m.left) && x.d > m.left)).length;
     const saved = Math.min(bonus, n.miss);
     const rawMiss = n.miss;
+    const free = (c.freeMonths || []).includes(ym);
     return Object.assign(n, {
       days: days, counted: counted,
       rate: counted ? n.done / counted : null,   // asistencia real, sin contar el plus
       rawMiss: rawMiss, bonus: bonus, saved: saved,
       miss: rawMiss - saved,                     // faltas que pagan
-      fine: (rawMiss - saved) * c.fine,
+      fine: free ? 0 : (rawMiss - saved) * c.fine,
+      free: free,                                // mes sin multa: las faltas se cuentan igual
       gone: n.done + n.extra
     });
   }
@@ -115,6 +120,8 @@ var PactoLogic = (function () {
     return sorted;
   }
 
-  return { pad, isYmd, ymd, parse, addDays, wday, ymOf, daysIn, monthDays, addMonths, gs,
+  const isFreeMonth = (ym, c) => (c.freeMonths || []).includes(ym);
+
+  return { pad, isYmd, isFreeMonth, ymd, parse, addDays, wday, ymOf, daysIn, monthDays, addMonths, gs,
            normConfig, isTraining, memberStart, dayState, monthStats, streaks, inMonth, rank };
 })();

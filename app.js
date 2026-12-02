@@ -377,7 +377,9 @@
     $('kpis').innerHTML =
       '<div class="kpi pozo"><span class="k">Pozo de ' + esc(MONTHS[Number(ym.slice(5, 7)) - 1]) + '</span>' +
         '<span class="v num">' + esc(L.gs(fine)) + '</span>' +
-        '<span class="s num">' + esc(L.gs(paid)) + ' cobrado · ' + esc(L.gs(fine - paid)) + ' por cobrar</span>' +
+        (L.isFreeMonth(ym, c)
+          ? '<span class="s">Mes sin multas: las faltas no se pagan</span>'
+          : '<span class="s num">' + esc(L.gs(paid)) + ' cobrado · ' + esc(L.gs(fine - paid)) + ' por cobrar</span>') +
         '<div class="bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div></div>' +
       '<div class="kpi"><span class="k">Invictos</span><span class="v num">' + inv + '<small class="of"> / ' + rows.length + '</small></span><span class="s">sin ninguna falta</span></div>' +
       '<div class="kpi"><span class="k">Asistencia del grupo</span><span class="v num">' + (counted ? Math.round(done / counted * 100) + '%' : '—') + '</span><span class="s num">' + done + ' de ' + counted + ' días que contaron</span></div>' +
@@ -478,14 +480,15 @@
 
   function drawFines(c, ym, ranked) {
     const el = $('fines');
-    $('finesHint').textContent = L.gs(c.fine) + ' por cada falta';
+    const free = L.isFreeMonth(ym, c);
+    $('finesHint').textContent = free ? 'Mes sin multas: se marca igual, pero las faltas no se pagan' : L.gs(c.fine) + ' por cada falta';
     if (!ranked.length) { el.innerHTML = '<div class="empty">Sin multas: todavía no hay participantes.</div>'; return; }
     const rows = ranked.slice().sort((a, b) => b.st.fine - a.st.fine || String(a.m.name).localeCompare(String(b.m.name), 'es'));
     let tf = 0, tp = 0;
     const body = rows.map(r => {
       const paid = Math.min(paidOf(r.m.id, ym), r.st.fine), owed = r.st.fine - paid;
       tf += r.st.fine; tp += paid;
-      let state = '<span class="pill paid">Sin multa</span>';
+      let state = '<span class="pill paid">' + (free ? 'Mes sin multas' : 'Sin multa') + '</span>';
       if (r.st.fine > 0) state = owed === 0 ? '<span class="pill ok">Pagó</span>' : '<span class="pill warn">Debe ' + esc(L.gs(owed)) + '</span>';
       const btn = S.isAdmin && r.st.fine > 0
         ? (owed > 0 ? '<button class="btn small" data-act="pay" data-m="' + esc(r.m.id) + '">Cobrado</button>'

@@ -39,7 +39,7 @@ test('gs', () => {
 });
 
 test('normConfig: basura cae a defaults', () => {
-  const D = { fine: 5000, weekdays: [1, 2, 3, 4, 5], holidays: [], start: '2026-10-02', title: 'Pacto del Gym' };
+  const D = { fine: 5000, weekdays: [1, 2, 3, 4, 5], holidays: [], start: '2026-10-02', freeMonths: ['2026-12'], title: 'Pacto del Gym' };
   for (const g of [undefined, null, 'basura', 42, [], true, {}, { fine: 'x', weekdays: '1,2', holidays: '2026-10-12', start: 'hoy', title: '   ' },
     { fine: -1 }, { fine: NaN }, { fine: Infinity }, { fine: null }, { start: 20261002 }, { title: 7 }])
     eq(L.normConfig(g, '2026-10-02'), D, 'entrada ' + JSON.stringify(g));
@@ -60,7 +60,7 @@ test('normConfig: fecha con forma valida pero inexistente', () => {
 });
 test('normConfig: valores validos pasan', () => {
   eq(L.normConfig({ fine: 10000.4, weekdays: [0, 6], holidays: ['2026-12-25', 'x'], start: '2026-09-01', title: '  Hola  ' }, '2026-10-02'),
-    { fine: 10000, weekdays: [0, 6], holidays: ['2026-12-25'], start: '2026-09-01', title: 'Hola' });
+    { fine: 10000, weekdays: [0, 6], holidays: ['2026-12-25'], start: '2026-09-01', freeMonths: ['2026-12'], title: 'Hola' });
   eq(L.normConfig({ fine: 0 }, 'x').fine, 0);
   eq(L.normConfig({ title: 'a'.repeat(80) }, 'x').title.length, 60);
 });
@@ -217,4 +217,16 @@ test('reto que empieza el lunes: el viernes y el finde anteriores no cuentan', (
   eq(L.dayState('2026-10-02', m, c, z, '2026-10-02'), 'off');
   eq(L.monthStats(m, '2026-10', c, z, '2026-10-04').miss, 0);
   eq(L.monthStats(m, '2026-10', c, z, '2026-10-06').miss, 1);   // el lunes 5 sí es falta
+});
+
+test('mes sin multas (diciembre 2026): las faltas se cuentan pero no se pagan', () => {
+  const c = L.normConfig({ start: '2026-10-05' }, '2026-12-31');
+  const m = { id: 'a', joined: '2026-10-01' };
+  const ctx = { att: S(['a~2026-12-01']), exc: S([]) };
+  const dic = L.monthStats(m, '2026-12', c, ctx, '2026-12-31');
+  eq(dic.free, true); eq(dic.fine, 0); eq(dic.done, 1); eq(dic.miss > 0, true);
+  const nov = L.monthStats(m, '2026-11', c, ctx, '2026-12-31');
+  eq(nov.free, false); eq(nov.fine, nov.miss * 5000);
+  const ene = L.monthStats(m, '2027-01', c, ctx, '2027-01-31');
+  eq(ene.free, false); eq(ene.fine > 0, true);
 });
