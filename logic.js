@@ -122,6 +122,26 @@ var PactoLogic = (function () {
 
   const isFreeMonth = (ym, c) => (c.freeMonths || []).includes(ym);
 
+  // Resultado de un reto ya cerrado (varios meses seguidos), sumando mes por mes como la tabla.
+  // Compiten por el puesto sólo los que estuvieron desde el principio del período;
+  // los que se sumaron después van aparte (late), con sus números igual.
+  function periodResult(members, months, c, ctx, last) {
+    const from = months[0] + '-01' > c.start ? months[0] + '-01' : c.start;
+    const keys = ['done', 'extra', 'miss', 'rawMiss', 'saved', 'fine', 'counted', 'gone'];
+    const rows = members.filter(m => months.some(ym => inMonth(m, ym, c))).map(m => {
+      const st = Object.fromEntries(keys.map(k => [k, 0]));
+      for (const ym of months) {
+        if (!inMonth(m, ym, c)) continue;
+        const x = monthStats(m, ym, c, ctx, last);
+        for (const k of keys) st[k] += x[k];
+      }
+      st.rate = st.counted ? st.done / st.counted : null;
+      return { m: m, st: st, sk: streaks(m, c, ctx, last), start: memberStart(m, c), full: memberStart(m, c) <= from };
+    });
+    const trainingDays = months.reduce((n, ym) => n + monthDays(ym).filter(d => d >= c.start && isTraining(d, c)).length, 0);
+    return { ranked: rank(rows.filter(r => r.full)), late: rank(rows.filter(r => !r.full)), trainingDays: trainingDays };
+  }
+
   return { pad, isYmd, isFreeMonth, ymd, parse, addDays, wday, ymOf, daysIn, monthDays, addMonths, gs,
-           normConfig, isTraining, memberStart, dayState, monthStats, streaks, inMonth, rank };
+           normConfig, isTraining, memberStart, dayState, monthStats, streaks, inMonth, rank, periodResult };
 })();

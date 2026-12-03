@@ -285,6 +285,8 @@
     $('settingsBtn').hidden = !S.isAdmin;
 
     drawBanner();
+    // La pestaña aparece cuando el reto ya cerró y el tablero terminó de cargar.
+    $('resTab').hidden = !(S.status === 'ready' && me() && today() > RESULT.last);
     if (S.status === 'loading' || !me()) return;
 
     const ym = S.month;
@@ -674,6 +676,54 @@
     openDlg($('acctDlg'));
   }
 
+  /* ---------- Resultado del reto cerrado (pestaña del costado) ---------- */
+  // Se calcula con los mismos datos y reglas que el tablero, así que coincide con lo que se ve mes a mes.
+  const RESULT = { title: 'Octubre y noviembre 2026', months: ['2026-10', '2026-11'], last: '2026-11-30' };
+  const pctTxt = r => r == null ? '—' : Math.round(r * 100) + '%';
+  const faltasTxt = n => n + (n === 1 ? ' falta' : ' faltas');
+  const andJoin = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1];
+
+  function openResult() {
+    const c = cfg();
+    const R = L.periodResult(S.members, RESULT.months, c, ctx(), RESULT.last);
+    let html = '<h3 tabindex="-1" autofocus>Resultado</h3><div class="sub">' + esc(RESULT.title) + ' · ' + R.trainingDays + ' días de entrenamiento</div>';
+    if (!R.ranked.length) {
+      html += '<div class="empty">Todavía no hay resultado para mostrar.</div>';
+    } else {
+      const top = R.ranked.filter(r => r.pos === 1);
+      const w = top[0], second = R.ranked.find(r => r.pos > 1);
+      let why = faltasTxt(w.st.miss) + ' · ' + pctTxt(w.st.rate) + ' de asistencia';
+      if (top.length === 1 && second && second.st.rawMiss === w.st.rawMiss && w.st.saved > second.st.saved)
+        why += '. Lo definió el plus del finde frente a ' + second.m.name;
+      html += '<div class="res-win">' + top.map(r => avatar(r.m)).join('') +
+        '<div><span class="k">' + (top.length > 1 ? 'Ganaron' : 'Ganó') + '</span>' +
+        '<span class="v">' + esc(andJoin(top.map(r => r.m.name))) + '</span>' +
+        '<span class="s">' + esc(why) + '</span></div></div>';
+      const fue = Math.max(...R.ranked.map(r => r.st.gone));
+      const racha = Math.max(...R.ranked.map(r => r.sk.best));
+      const last = R.ranked[R.ranked.length - 1];
+      const pozo = R.ranked.concat(R.late).reduce((a, r) => a + r.st.fine, 0);
+      html += '<ul class="res-facts">' +
+        '<li><span>Fue más veces</span><b>' + esc(andJoin(R.ranked.filter(r => r.st.gone === fue).map(r => r.m.name))) + ' · ' + fue + ' días</b></li>' +
+        '<li><span>Racha más larga</span><b>' + esc(andJoin(R.ranked.filter(r => r.sk.best === racha).map(r => r.m.name))) + ' · ' + racha + ' días seguidos</b></li>' +
+        (R.ranked.length > 1 ? '<li><span>El que más faltó</span><b>' + esc(last.m.name) + ' · ' + faltasTxt(last.st.miss) + '</b></li>' : '') +
+        '<li><span>Pozo de multas</span><b class="num">' + esc(L.gs(pozo)) + '</b></li></ul>';
+      const row = r => '<tr><td class="num">' + r.pos + '</td><td><span class="who-cell"><span class="hide-sm">' + avatar(r.m, true) + '</span><span>' + esc(r.m.name) + '</span></span></td>' +
+        '<td class="r num">' + r.st.miss + '</td><td class="r num">' + pctTxt(r.st.rate) + '</td><td class="r num hide-sm">' + r.st.gone + '</td><td class="r num amt">' + esc(L.gs(r.st.fine)) + '</td></tr>';
+      html += '<div class="tbl-wrap"><table class="fines res-tbl"><thead><tr><th>#</th><th>Persona</th><th class="r">Faltas</th><th class="r">Asist.</th><th class="r hide-sm">Fue</th><th class="r">Multa</th></tr></thead><tbody>' +
+        R.ranked.map(row).join('') + '</tbody></table></div>';
+      if (R.late.length) {
+        html += '<div class="res-late"><b>Se sumaron después</b> (no compiten por el puesto): ' +
+          R.late.slice().sort((a, b) => a.start.localeCompare(b.start) || String(a.m.name).localeCompare(String(b.m.name), 'es'))
+            .map(r => esc(r.m.name) + ' <span class="num">(' + faltasTxt(r.st.miss) + ', ' + esc(L.gs(r.st.fine)) + ')</span>').join(' · ') + '</div>';
+      }
+      html += '<p class="res-note">Gana el que menos falta; si empatan, el de mejor asistencia. Ir un sábado o domingo perdona una falta del mes.</p>';
+    }
+    html += '<div class="foot"><button class="btn" data-act="close-res">Cerrar</button></div>';
+    $('resBody').innerHTML = html;
+    openDlg($('resDlg'));
+  }
+
   /* ---------- Clicks ---------- */
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-act]');
@@ -691,6 +741,8 @@
     else if (act === 'close-set') closeDlg($('setDlg'));
     else if (act === 'account') openAccount();
     else if (act === 'close-acct') closeDlg($('acctDlg'));
+    else if (act === 'result') openResult();
+    else if (act === 'close-res') closeDlg($('resDlg'));
     else if (act === 'logout') { await sb.auth.signOut(); location.reload(); }
     else if (act === 'approve') {
       if (!dayCtx) return;

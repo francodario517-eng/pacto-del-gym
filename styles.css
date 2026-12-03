@@ -411,3 +411,35 @@ input[type="password"] {
 /* "!" = marcó pero no fue en el gym: cuenta como falta */
 .cell.out { background: var(--fill-red); color: #fff; font-size: 15px; box-shadow: inset 0 0 0 2px var(--warn); }
 .legend .cell.out { font-size: 11px; }
+
+/* Pestaña del costado: resultado del reto cerrado */
+.res-tab {
+  position: fixed; right: 0; top: 50%; transform: translateY(-50%); z-index: 6;
+  writing-mode: vertical-rl; rotate: 180deg;
+  border: 0; border-radius: 0 10px 10px 0; padding: 14px 7px;
+  background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow);
+  font-family: var(--f-display); font-weight: 800; font-size: 15px; letter-spacing: .08em; text-transform: uppercase;
+}
+.res-tab:hover { background: var(--accent-deep); }
+#resDlg { width: min(560px, calc(100vw - 32px)); }
+.res-win {
+  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r);
+  background: color-mix(in srgb, var(--warn) 18%, var(--surface));
+}
+.res-win .k { display: block; font-family: var(--f-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.res-win .v { display: block; font-family: var(--f-display); font-weight: 900; font-size: 30px; line-height: 1.05; text-transform: uppercase; overflow-wrap: anywhere; }
+.res-win .s { display: block; font-size: 13px; color: var(--muted); }
+.res-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.res-facts li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.res-facts li span { color: var(--muted); }
+.res-facts li b { text-align: right; overflow-wrap: anywhere; }
+.res-tbl td, .res-tbl th { font-size: 14px; }
+.res-late { font-size: 13px; color: var(--muted); }
+.res-late b { color: var(--ink); }
+.res-note { margin: 0; font-size: 12px; color: var(--muted); }
+/* En celular la tabla entra sin desplazarse: sin la columna "Fue" ni los avatares. */
+@media (max-width: 480px) {
+  .res-tbl .hide-sm { display: none; }
+  .res-tbl th, .res-tbl td { padding-right: 6px; }
+  .res-win .v { font-size: 26px; }
+}

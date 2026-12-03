@@ -230,3 +230,21 @@ test('mes sin multas (diciembre 2026): las faltas se cuentan pero no se pagan', 
   const ene = L.monthStats(m, '2027-01', c, ctx, '2027-01-31');
   eq(ene.free, false); eq(ene.fine > 0, true);
 });
+
+test('periodResult: gana el que menos falta entre los que hicieron todo el período', () => {
+  const c = L.normConfig({ start: '2026-10-05' }, '2026-11-30');
+  const a = { id: 'a', name: 'Ana', joined: '2026-10-02' };      // va todos los días hábiles
+  const b = { id: 'b', name: 'Beto', joined: '2026-10-02' };     // falta el 05-10
+  const z = { id: 'z', name: 'Zoe', joined: '2026-11-30' };      // se suma el último día y va
+  const att = new Set();
+  for (const d of [...L.monthDays('2026-10'), ...L.monthDays('2026-11')]) {
+    if (!L.isTraining(d, c) || d < '2026-10-05') continue;
+    att.add('a~' + d); if (d !== '2026-10-05') att.add('b~' + d);
+  }
+  att.add('z~2026-11-30');
+  const r = L.periodResult([a, b, z], ['2026-10', '2026-11'], c, { att: att, exc: new Set() }, '2026-11-30');
+  eq(r.trainingDays, 41);
+  eq(r.ranked.map(x => x.m.name), ['Ana', 'Beto']);
+  eq(r.ranked[0].st.miss, 0); eq(r.ranked[1].st.miss, 1); eq(r.ranked[1].st.fine, 5000);
+  eq(r.late.map(x => x.m.name), ['Zoe']); eq(r.late[0].st.counted, 1);
+});
