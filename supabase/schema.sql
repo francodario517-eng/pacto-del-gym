@@ -114,6 +114,11 @@ create table if not exists public.checkins (
 -- El admin puede aprobar a mano una marca que quedó "a revisar".
 alter table public.checkins add column if not exists approved boolean;
 
+-- Estado de una marca "fuera" que ya cumplió 45 días: queda fijo (ver checkin_status).
+alter table public.checkins add column if not exists frozen_status text;
+alter table public.checkins drop constraint if exists checkins_frozen_status_check;
+alter table public.checkins add constraint checkins_frozen_status_check check (frozen_status in ('fuera'));
+
 -- Desde dónde se marcó cada asistencia. Sólo la ve el admin: como las marcas
 -- se hacen en el gym, mostrársela a todos delataría la ubicación del gym.
 create table if not exists public.checkin_locations (
@@ -262,9 +267,10 @@ end $tg$;
 --     gym: cuenta como falta hasta que el admin la apruebe).
 --   * Si el admin cargó a mano la ubicación del gym, manda esa: a menos de verify_m
 --     queda ok y más lejos, "fuera".
--- Se miran las marcas de los últimos 60 días. Devuelve sólo estados, nunca coordenadas.
+-- Se miran las marcas de los últimos 60 días. Una marca "fuera" que cumple 45 días queda fija
+-- (frozen_status), para que no pase sola a "ok" al salir de la ventana. Devuelve sólo estados, nunca coordenadas.
 --   ok | analizando | fuera | manual (la cargó el admin, sin ubicación)
-create or replace function public.checkin_status(p_from date, p_to date)
+create or replace function public.checkin_status_live(p_from date, p_to date)
 returns table (member uuid, day date, status text)
 language sql stable security definer set search_path = '' as $$
   with conf as (select c.verify_m as r from public.config c where c.id = 1),
@@ -305,6 +311,7 @@ language sql stable security definer set search_path = '' as $$
     from anchor an)
   select k.member, k.day,
          case when k.approved then 'ok'
+              when k.frozen_status is not null then k.frozen_status
               when l.member is null then 'manual'
               when exists (select 1 from gym) then
                 case when public.distance_m((select lat from gym), (select lng from gym), l.lat, l.lng) <= (select r from conf)
@@ -319,6 +326,23 @@ language sql stable security definer set search_path = '' as $$
   left join decision d on d.member = k.member
   where public.is_member() and k.day between p_from and p_to
 $$;
+
+-- La que llama la app: congela las marcas "fuera" de 45 a 60 días y devuelve los estados.
+-- Si dos personas abren la app a la vez, congela sólo una (las demás siguen de largo).
+create or replace function public.checkin_status(p_from date, p_to date)
+returns table (member uuid, day date, status text)
+language plpgsql volatile security definer set search_path = '' as $$
+#variable_conflict use_column
+begin
+  if not public.is_member() then return; end if;
+  if pg_try_advisory_xact_lock(hashtext('pacto-congelar-marcas')) then
+    update public.checkins k set frozen_status = s.status
+    from public.checkin_status_live(public.py_today() - 60, public.py_today() - 45) s
+    where k.member = s.member and k.day = s.day
+      and k.frozen_status is null and s.status = 'fuera';
+  end if;
+  return query select s.member, s.day, s.status from public.checkin_status_live(p_from, p_to) s;
+end $$;
 
 -- Ya no se aprende la ubicación del gym de las marcas del grupo.
 drop function if exists public.admin_learn_gym();
@@ -422,6 +446,7 @@ revoke all on function public.is_admin(), public.is_member(), public.py_today(),
   public.distance_m(double precision, double precision, double precision, double precision),
   public.handle_new_user(), public.guard_email_change(), public.sync_gym_set() from public, anon, authenticated;
 grant execute on function public.check_in(double precision, double precision, double precision) to authenticated;
+revoke all on function public.checkin_status_live(date, date) from public, anon, authenticated;
 revoke all on function public.checkin_status(date, date) from public, anon;
 grant execute on function public.checkin_status(date, date) to authenticated;
 grant execute on function public.undo_check_in() to authenticated;
